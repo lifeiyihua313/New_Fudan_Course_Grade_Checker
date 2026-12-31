@@ -4,7 +4,12 @@ on:
   schedule:
     # Runs every hour
     - cron: '0 * * * *'
-  workflow_dispatch: # Allows manual triggering of the workflow
+  workflow_dispatch:
+
+# 防止定时任务和手动触发同时运行，互相覆盖快照
+concurrency:
+  group: fudan-grade-monitor
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -22,6 +27,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -39,20 +46,29 @@ jobs:
           UISPsw: ${{ secrets.UIS_PASSWORD }}
           QQ_EMAIL_SENDER: ${{ secrets.QQ_EMAIL_SENDER }}
           QQ_SMTP: ${{ secrets.QQ_SMTP_AUTH_CODE }}
-          RECEIVER_EMAIL: ${{ secrets.QQ_EMAIL_SENDER }}
+          RECEIVER_EMAIL: ${{ secrets.STUDENT_ID }}@m.fudan.edu.cn
         run: python crawl_grades.py
 
       - name: Commit and push changes (only if grades changed)
         run: |
+          # 先保存本次抓取生成的最新快照
+          cp grades_encrypted.json /tmp/grades_encrypted.json
+
+          # 拉取远端最新 main，避免快照文件合并冲突
+          git fetch origin main
+          git reset --hard origin/main
+
+          # 用本次新快照覆盖远端旧快照
+          cp /tmp/grades_encrypted.json grades_encrypted.json
+
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
+
           git add grades_encrypted.json
           if git diff --cached --quiet; then
             echo "No change in grades_encrypted.json — skipping commit/push."
-            echo "Leaving the repo quiet lets GitHub auto-disable the schedule"
-            echo "after the grade season ends, saving Actions minutes."
             exit 0
           fi
+
           git commit -m "Update encrypted grades"
-          git pull --rebase
-          git push
+          git push origin HEAD:main
