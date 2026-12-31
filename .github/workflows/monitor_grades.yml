@@ -30,6 +30,33 @@ jobs:
         python -m pip install --upgrade pip
         pip install requests pycryptodome cryptography
 
+
+    - name: Test QQ SMTP
+      env:
+          StuId: ${{ secrets.StuId }}
+          UISPsw: ${{ secrets.UISPsw }}
+          QQ_EMAIL_SENDER: ${{ secrets.QQ_EMAIL_SENDER }}
+          QQ_SMTP: ${{ secrets.QQ_SMTP }}
+          RECEIVER_EMAIL: ${{ secrets.RECEIVER_EMAIL }}
+        run: |
+          python - <<'EOF'
+          from src.emailer import send_email
+
+          ok = send_email("SMTP 测试", "这是一封测试邮件，说明 QQ 邮箱配置可用。")
+          print("SEND_RESULT:", ok)
+          if not ok:
+              raise SystemExit(1)
+          EOF
+
+    - name: Run grade crawler
+      env:
+          StuId: ${{ secrets.StuId }}
+          UISPsw: ${{ secrets.UISPsw }}
+          QQ_EMAIL_SENDER: ${{ secrets.QQ_EMAIL_SENDER }}
+          QQ_SMTP: ${{ secrets.QQ_SMTP }}
+          RECEIVER_EMAIL: ${{ secrets.RECEIVER_EMAIL }}
+        run: python crawl_grades.py
+
     - name: Run grade crawler
       env:
         StuId: ${{ secrets.STUDENT_ID }}
