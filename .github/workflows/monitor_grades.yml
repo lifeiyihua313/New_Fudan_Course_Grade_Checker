@@ -35,11 +35,11 @@ jobs:
 
       - name: Test QQ SMTP
         env:
-          StuId: ${{ secrets.STUDENT_ID }}
-          UISPsw: ${{ secrets.UIS_PASSWORD }}
+          StuId: ${{ secrets.StuId }}
+          UISPsw: ${{ secrets.UISPsw }}
           QQ_EMAIL_SENDER: ${{ secrets.QQ_EMAIL_SENDER }}
-          QQ_SMTP: ${{ secrets.QQ_SMTP_AUTH_CODE }}
-          RECEIVER_EMAIL: ${{ secrets.QQ_EMAIL_SENDER }}
+          QQ_SMTP: ${{ secrets.QQ_SMTP }}
+          RECEIVER_EMAIL: ${{ secrets.RECEIVER_EMAIL }}
         run: |
           python - <<'EOF'
           from src.emailer import send_email
@@ -52,11 +52,11 @@ jobs:
 
       - name: Run grade crawler
         env:
-          StuId: ${{ secrets.STUDENT_ID }}
-          UISPsw: ${{ secrets.UIS_PASSWORD }}
+          StuId: ${{ secrets.StuId }}
+          UISPsw: ${{ secrets.UISPsw }}
           QQ_EMAIL_SENDER: ${{ secrets.QQ_EMAIL_SENDER }}
-          QQ_SMTP: ${{ secrets.QQ_SMTP_AUTH_CODE }}
-          RECEIVER_EMAIL: ${{ secrets.QQ_EMAIL_SENDER }}
+          QQ_SMTP: ${{ secrets.QQ_SMTP }}
+          RECEIVER_EMAIL: ${{ secrets.RECEIVER_EMAIL }}
         run: python crawl_grades.py
 
       - name: Commit and push changes (only if grades changed)
@@ -66,6 +66,8 @@ jobs:
           git add grades_encrypted.json
           if git diff --cached --quiet; then
             echo "No change in grades_encrypted.json — skipping commit/push."
+            echo "Leaving the repo quiet lets GitHub auto-disable the schedule"
+            echo "after the grade season ends, saving Actions minutes."
             exit 0
           fi
           git commit -m "Update encrypted grades"
