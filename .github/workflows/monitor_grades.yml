@@ -2,11 +2,9 @@ name: Fudan Grades Monitor
 
 on:
   schedule:
-    # Runs every hour
     - cron: '0 * * * *'
   workflow_dispatch:
 
-# 防止定时任务和手动触发同时运行，互相覆盖快照
 concurrency:
   group: fudan-grade-monitor
   cancel-in-progress: false
@@ -51,14 +49,11 @@ jobs:
 
       - name: Commit and push changes (only if grades changed)
         run: |
-          # 先保存本次抓取生成的最新快照
           cp grades_encrypted.json /tmp/grades_encrypted.json
 
-          # 拉取远端最新 main，避免快照文件合并冲突
           git fetch origin main
           git reset --hard origin/main
 
-          # 用本次新快照覆盖远端旧快照
           cp /tmp/grades_encrypted.json grades_encrypted.json
 
           git config user.name "github-actions[bot]"
