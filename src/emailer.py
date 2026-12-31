@@ -1,48 +1,16 @@
-"""Email notifications via QQ SMTP — diagnostics + 465/587 fallback.
+"""Email notifications via QQ SMTP.
 
-All sender / recipient / auth defaults come from :mod:`src.config`,
-matching the GitHub Actions secret names (``QQ_EMAIL_SENDER``, ``QQ_SMTP``).
+A thin wrapper kept in its own module so the crawl logic doesn't carry
+smtplib boilerplate.  All sender / recipient / auth defaults come from
+:mod:`src.config`, matching the GitHub Actions secret names
+(``QQ_EMAIL_SENDER``, ``QQ_SMTP``).
 """
 
 import smtplib
-import socket
-import ssl
 from email.header import Header
 from email.mime.text import MIMEText
-from email.utils import formataddr
 
 from src import config
-
-_TIMEOUT = 15
-
-
-def _try_send(host, port, use_ssl, sender, auth_code, recipient, message):
-    """Attempt one connection mode. Returns (ok, error_message)."""
-    mode = "SMTP_SSL" if use_ssl else "SMTP+STARTTLS"
-    print(f"[*] Trying {mode} on {host}:{port}...")
-    try:
-        if use_ssl:
-            server = smtplib.SMTP_SSL(
-                host, port, timeout=_TIMEOUT,
-                context=ssl.create_default_context(),
-            )
-        else:
-            server = smtplib.SMTP(host, port, timeout=_TIMEOUT)
-            server.ehlo()
-            server.starttls(context=ssl.create_default_context())
-            server.ehlo()
-        with server:
-            server.login(sender, auth_code)
-            server.sendmail(sender, [recipient], message.as_string())
-        return True, None
-    except smtplib.SMTPAuthenticationError as e:
-        return False, f"AUTH failed: {e}"
-    except smtplib.SMTPException as e:
-        return False, f"{type(e).__name__}: {e}"
-    except socket.timeout:
-        return False, "socket timeout"
-    except OSError as e:
-        return False, f"OSError: {e}"
 
 
 def send_email(
@@ -68,36 +36,17 @@ def send_email(
         print("[-] Email skipped: no recipient (need StuId or RECEIVER_EMAIL).")
         return False
 
-    smtp_auth_code = smtp_auth_code.strip()
-    code_ok = "OK" if len(smtp_auth_code) == 16 else "SUSPICIOUS (should be 16)"
-    print(f"[*] Email config: from={sender_email}, to={recipient_email}, "
-          f"auth_code_len={len(smtp_auth_code)} [{code_ok}]")
-
     message = MIMEText(body, "plain", "utf-8")
-    message["From"] = formataddr(("Fudan Grade Monitor", sender_email))
-    message["To"] = recipient_email
-    message["Subject"] = Header(subject, "utf-8")
+    message["From"] = Header(f"Fudan Grade Monitor <{sender_email}>")
+    message["To"] = Header(recipient_email)
+    message["Subject"] = Header(subject)
 
-    host = config.SMTP_HOST
-    # 465 SSL first (matches config); 587 STARTTLS as fallback for
-    # cloud/datacenter egress IPs (like GitHub Actions) that QQ may
-    # reject on 465 during the SSL handshake.
-    attempts = [(465, True), (587, False)]
-    last_err = None
-    for port, use_ssl in attempts:
-        ok, err = _try_send(
-            host, port, use_ssl, sender_email, smtp_auth_code,
-            recipient_email, message,
-        )
-        if ok:
-            print(f"[+] Email sent via {host}:{port} to {recipient_email}")
-            return True
-        print(f"[-] Attempt on {host}:{port} failed: {err}")
-        last_err = err
-
-    print(f"[-] All SMTP attempts failed. Last error: {last_err}")
-    print("[-] Likely causes, in order of probability:")
-    print("    1. QQ_SMTP secret is not the 16-char authorization code")
-    print("    2. SMTP service not enabled in QQ Mail settings")
-    print("    3. QQ Mail blocking GitHub Actions egress IPs")
-    return False
+    try:
+        with smtplib.SMTP_SSL(config.SMTP_HOST, config.SMTP_PORT) as smtp:
+            smtp.login(sender_email, smtp_auth_code)
+            smtp.sendmail(sender_email, recipient_email, message.as_string())
+        print(f"[+] Email sent to {recipient_email}")
+        return True
+    except Exception as e:
+        print(f"[-] Email send failed: {e}")
+        return False
